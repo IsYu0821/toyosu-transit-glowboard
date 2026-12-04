@@ -10,13 +10,14 @@ Tailwind CSS、発車標部分は LED ボード風の独自スタイル (`src/st
 
 - `npm run dev` — 開発サーバー (http://localhost:3000)
 - `npm run build` — 本番ビルド (`.output/` に出力)
+- `VERCEL=1 npm run build` — Vercel 用ビルド (`.vercel/output/` に出力)
 - `npm start` — 本番サーバー
 - `npm run typecheck` — TypeScript 型チェック
 - `npm run lint` — ESLint + Oxlint
 - `npm test` — Vitest
 - `npm run check` — typecheck + lint + test
 
-Node.js 22.12 以上が必要。依存関係は npm で管理する (`package-lock.json`)。
+Node.js 24 LTS が必要。依存関係は npm で管理する (`package-lock.json`)。
 
 ## Architecture
 
@@ -25,8 +26,13 @@ Node.js 22.12 以上が必要。依存関係は npm で管理する (`package-lo
 - `src/lib/departures.server.ts` — ODPT と GTFS-RT の取得・集約。`.server.ts`
   はクライアントバンドルに含めない。
 - `src/routes/api/departures.ts` — 公開 JSON API。
+- `src/lib/bus-realtime.ts` — 都営バス GTFS-RT (VehiclePosition) の車両集計。
 - `src/lib/http.ts` — タイムアウト・再試行付きの HTTP クライアント。
 - `src/lib/cache.ts` — TTL と stale fallback を備えたプロセス内キャッシュ。
+- `vite.config.ts` — `VERCEL=1` のときだけ Nitro の `vercel` preset を使う。
+  Node.js / Docker は `node-server` のまま。Vercel の関数リージョンは `hnd1`。
+- `vercel.json` — Vercel Hobby 用のビルド設定。環境変数は Vercel の
+  Project Settings で設定し、`VITE_` 接頭辞を付けない。
 
 ## Data and Secrets
 

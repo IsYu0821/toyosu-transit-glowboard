@@ -110,6 +110,16 @@ function Index(): ReactElement {
   const updatedAt = new Date(data.fetchedAt).toLocaleTimeString("ja-JP", {
     timeZone: "Asia/Tokyo",
   });
+  const busRealtimeUpdatedAt =
+    data.busRealtimeAt === null
+      ? null
+      : new Date(data.busRealtimeAt).toLocaleTimeString("ja-JP", {
+          timeZone: "Asia/Tokyo",
+        });
+  const busPoleSummary = Object.entries(data.busPoles)
+    .toSorted(([a], [b]) => Number(a) - Number(b))
+    .map(([pole, count]) => `${pole}番 ${String(count)}台`)
+    .join(" / ");
 
   return (
     <main className="min-h-screen bg-background px-4 py-8 text-foreground">
@@ -188,9 +198,21 @@ function Index(): ReactElement {
                   : "本日の運行は終了しました"
               }
             />
-            <p className="text-sm text-muted-foreground">
-              現在 豊洲駅前付近のバス: {data.busesAtStop}台（GTFS-RT）
-            </p>
+            {busRealtimeUpdatedAt === null ? (
+              <p className="text-sm text-muted-foreground">
+                現在 豊洲駅前付近のバス: 情報を取得できません（GTFS-RT）
+              </p>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  現在 豊洲駅前付近のバス: {data.busesAtStop}台（GTFS-RT 更新 {busRealtimeUpdatedAt}
+                  ）
+                </p>
+                {busPoleSummary === "" ? null : (
+                  <p className="text-sm text-muted-foreground">のりば別: {busPoleSummary}</p>
+                )}
+              </>
+            )}
           </section>
         )}
 

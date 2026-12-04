@@ -7,6 +7,8 @@ import { defineConfig } from "vite";
 
 loadDotenv({ quiet: true });
 
+const isVercel = process.env["VERCEL"] === "1";
+
 const securityHeaders = {
   "Content-Security-Policy": "frame-ancestors 'none'",
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -30,13 +32,32 @@ export default defineConfig(({ command }) => ({
     }),
     ...(command === "build"
       ? [
-          nitro({
-            preset: "node-server",
-            routeRules: {
-              "/**": { headers: securityHeaders },
-              "/api/health": { headers: { "Cache-Control": "no-store" } },
-            },
-          }),
+          isVercel
+            ? nitro({
+                preset: "vercel",
+                vercel: {
+                  functions: {
+                    memory: 1024,
+                    maxDuration: 60,
+                    regions: ["hnd1"],
+                  },
+                },
+                routeRules: {
+                  "/**": { headers: securityHeaders },
+                  "/api/health": {
+                    headers: { "Cache-Control": "no-store" },
+                  },
+                },
+              })
+            : nitro({
+                preset: "node-server",
+                routeRules: {
+                  "/**": { headers: securityHeaders },
+                  "/api/health": {
+                    headers: { "Cache-Control": "no-store" },
+                  },
+                },
+              }),
         ]
       : []),
     viteReact(),

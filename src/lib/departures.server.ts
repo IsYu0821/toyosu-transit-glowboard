@@ -2,6 +2,7 @@ import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import type { transit_realtime } from "gtfs-realtime-bindings";
 import { z } from "zod";
 
+import { summarizeBusVehicles } from "./bus-realtime";
 import { createCache, getCached } from "./cache";
 import type { Departure, DeparturesResult } from "./departures";
 import { fetchBytes, fetchJson } from "./http";
@@ -10,6 +11,7 @@ import { serviceClock, timeToMinutes } from "./service-clock";
 const PUBLIC_API = "https://api-public.odpt.org/api/v4";
 const API = "https://api.odpt.org/api/v4";
 const TOYOSU_STATION = "odpt.Station:TokyoMetro.Yurakucho.Toyosu";
+const TOEI_BUS_REALTIME = `${PUBLIC_API}/gtfs/realtime/ToeiBus`;
 const MAX_AHEAD_MINUTES = 6 * 60;
 const TOYOSU_POLES = Array.from(
   { length: 13 },
@@ -98,7 +100,15 @@ const metroTimetableCache = createCache<Array<StationTimetable>>(8);
 const busTimetableCache = createCache<Array<BusTimetable>>(32);
 const calendarCache = createCache<Array<string>>(16);
 const alertCache = createCache<Array<string>>(1);
-const busVehicleCache = createCache<number>(1);
+const busVehicleCache = createCache<BusRealtime>(1);
+
+interface BusRealtime {
+  total: number;
+  poles: Readonly<Record<string, number>>;
+  at: string | null;
+}
+
+const EMPTY_BUS_REALTIME: BusRealtime = { total: 0, poles: {}, at: null };
 
 function lastSegment(id: string): string {
   return id.split(".").at(-1) ?? id;
@@ -116,7 +126,7 @@ function odptKey(): string | null {
 }
 
 function metroTimetableUrl(key: string): string {
-  return `${API}/odpt:StationTimetable?odpt:station=${TOYOSU_STATION}&acl:consumerKey=${encodeURIComponent(key)}`;
+  return `${API}/odpt:StationTimetable?odpt:operator=odpt.Operator:TokyoMetro&odpt:station=${TOYOSU_STATION}&acl:consumerKey=${encodeURIComponent(key)}`;
 }
 
 async function metroTimetable(key: string): Promise<Array<StationTimetable>> {
@@ -273,12 +283,23 @@ async function metroAlerts(key: string): Promise<Array<string>> {
   return hit.value;
 }
 
-async function busesAtToyosu(): Promise<number> {
+function feedUpdatedAt(feed: transit_realtime.IFeedMessage): string {
+  const timestamp = feed.header?.timestamp;
+  if (timestamp === null || timestamp === undefined) {
+    return new Date().toISOString();
+  }
+  const millis = Number(timestamp) * 1000;
+  return Number.isFinite(millis) ? new Date(millis).toISOString() : new Date().toISOString();
+}
+
+async function busesAtToyosu(): Promise<BusRealtime> {
   const hit = await getCached(busVehicleCache, "toyosu", 30_000, 5 * 60_000, async () => {
-    const bytes = await fetchBytes(`${PUBLIC_API}/gtfs/realtime/ToeiBus`);
+    const bytes = await fetchBytes(TOEI_BUS_REALTIME);
     const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes);
-    return feed.entity.filter((entity) => (entity.vehicle?.stopId ?? "").startsWith("1025-"))
-      .length;
+    return {
+      ...summarizeBusVehicles(feed.entity),
+      at: feedUpdatedAt(feed),
+    };
   });
   return hit.value;
 }
@@ -311,7 +332,7 @@ export async function loadDepartures(): Promise<DeparturesResult> {
     key === null
       ? Promise.resolve<Settled<Array<string>>>({ value: [], ok: true })
       : settle(metroAlerts(key), []),
-    settle(busesAtToyosu(), 0),
+    settle(busesAtToyosu(), EMPTY_BUS_REALTIME),
   ]);
 
   return {
@@ -322,7 +343,9 @@ export async function loadDepartures(): Promise<DeparturesResult> {
     metro: metro.value.toSorted(byMinutes).slice(0, 12),
     bus: bus.value.toSorted(byMinutes).slice(0, 16),
     alerts: alerts.value,
-    busesAtStop: nearby.value,
+    busesAtStop: nearby.value.total,
+    busPoles: nearby.value.poles,
+    busRealtimeAt: nearby.value.at,
     fetchedAt: new Date().toISOString(),
   };
 }

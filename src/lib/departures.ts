@@ -17,5 +17,7 @@ export interface DeparturesResult {
   bus: Array<Departure>;
   alerts: Array<string>;
   busesAtStop: number;
+  busPoles: Readonly<Record<string, number>>;
+  busRealtimeAt: string | null;
   fetchedAt: string;
 }
