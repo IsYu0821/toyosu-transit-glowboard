@@ -4,6 +4,7 @@ import {
   buildTrainTypeIndex,
   destinationName,
   platformForDirection,
+  throughLineName,
   trainTypeFromIndex,
   trainTypeName,
 } from "../lib/metro";
@@ -20,6 +21,18 @@ describe("destinationName", () => {
 
   it("falls back to the station code for unknown destinations", () => {
     expect(destinationName("odpt.Station:TokyoMetro.Yurakucho.Unknown")).toBe("Unknown");
+  });
+});
+
+describe("throughLineName", () => {
+  it("detects Seibu and Tobu through destinations", () => {
+    expect(throughLineName(KOTESASHI)).toBe("西武線直通");
+    expect(throughLineName("odpt.Station:Tobu.Tojo.Shiki")).toBe("東武線直通");
+  });
+
+  it("does not mark Tokyo Metro destinations as through services", () => {
+    expect(throughLineName("odpt.Station:TokyoMetro.Yurakucho.Wakoshi")).toBeUndefined();
+    expect(throughLineName("not-a-station")).toBeUndefined();
   });
 });
 

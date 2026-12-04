@@ -10,6 +10,7 @@ import {
   buildTrainTypeIndex,
   destinationName,
   platformForDirection,
+  throughLineName,
   trainTypeFromIndex,
   trainTypeName,
 } from "./metro";
@@ -176,19 +177,22 @@ async function metroDepartures(
         continue;
       }
       const destinationId = item["odpt:destinationStation"]?.[0] ?? "";
-      const type =
+      const resolvedType =
         trainTypeFromIndex(
           typeIndex,
           item["odpt:trainNumber"],
           item["odpt:departureTime"],
           destinationId,
         ) ?? trainTypeName(item["odpt:trainType"]);
+      const through = resolvedType === "S-TRAIN" ? undefined : throughLineName(destinationId);
+      const type = through === undefined ? resolvedType : "有楽町線内 各駅";
       departures.push({
         kind: "metro",
         time: item["odpt:departureTime"],
         minutes,
         type,
         destination: destinationName(destinationId),
+        through,
         platform,
         isLast: item["odpt:isLast"] === true,
       });

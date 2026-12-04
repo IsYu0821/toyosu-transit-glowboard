@@ -46,6 +46,13 @@ const DESTINATIONS = new Map(
   }),
 );
 
+const THROUGH_LINES = new Map(
+  Object.entries({
+    seibu: "西武線直通",
+    tobu: "東武線直通",
+  }),
+);
+
 const TRAIN_TYPES = new Map(
   Object.entries({
     local: "各停",
@@ -64,6 +71,11 @@ const TRAIN_TYPES = new Map(
 export function destinationName(id: string): string {
   const name = lastSegment(id);
   return DESTINATIONS.get(name.toLowerCase()) ?? name;
+}
+
+export function throughLineName(id: string): string | undefined {
+  const operator = id.split(":")[1]?.split(".")[0]?.toLowerCase();
+  return operator === undefined ? undefined : THROUGH_LINES.get(operator);
 }
 
 export function trainTypeName(id: string | undefined): string {

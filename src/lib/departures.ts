@@ -4,6 +4,7 @@ export interface Departure {
   minutes: number;
   type: string;
   destination: string;
+  through?: string | undefined;
   platform: string;
   isLast: boolean;
 }

@@ -47,7 +47,7 @@ function typeClass(type: string): string {
   if (type.includes("急行") || type.includes("快速")) {
     return "text-led-red";
   }
-  if (type === "各停") {
+  if (type.includes("各駅") || type === "各停") {
     return "text-led-green";
   }
   return "text-led-orange";
@@ -79,11 +79,22 @@ function Board({
               key={`${d.time}-${d.platform}-${d.destination}-${String(i)}`}
               className="grid grid-cols-[6rem_5rem_minmax(0,1fr)_auto_2.5rem] items-center gap-3 border-b border-led-frame/60 px-4 py-2 text-xl sm:text-2xl"
             >
-              <span className={`${typeClass(d.type)} truncate`}>{d.type}</span>
+              <span
+                className={`${typeClass(d.type)} ${
+                  d.through === undefined ? "truncate" : "text-sm leading-tight sm:text-base"
+                }`}
+              >
+                {d.type}
+              </span>
               <span className="text-led-orange tabular-nums">{d.time}</span>
-              <span className="min-w-0 truncate text-led-white">
-                {d.destination}
-                {d.isLast ? <span className="ml-2 text-led-red">終電</span> : null}
+              <span className="flex min-w-0 flex-col leading-tight text-led-white">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 truncate">{d.destination}</span>
+                  {d.isLast ? <span className="shrink-0 text-led-red">終電</span> : null}
+                </span>
+                {d.through === undefined ? null : (
+                  <span className="truncate text-[0.65em] text-led-orange">{d.through}</span>
+                )}
               </span>
               <span className="text-right text-base text-led-red sm:text-lg">
                 {departureAdvice(d.minutes) ?? ""}
