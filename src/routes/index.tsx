@@ -155,7 +155,7 @@ function Index(): ReactElement {
                 ? "--:--:--"
                 : now.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo" })}
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-sm font-medium text-foreground">
               {isFetching ? "更新中…" : "30秒ごとに自動更新"}
             </span>
           </div>
