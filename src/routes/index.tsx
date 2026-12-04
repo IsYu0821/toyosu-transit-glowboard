@@ -143,9 +143,9 @@ function Index(): ReactElement {
       <div className="mx-auto flex max-w-4xl flex-col gap-6">
         <Glass className="flex flex-col gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-sm text-muted-foreground">Toyosu Station</p>
+            <p className="text-sm font-medium text-foreground">Toyosu Station</p>
             <h1 className="text-[34px] font-bold leading-tight">豊洲駅 発車案内</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="mt-1 text-sm font-medium text-foreground">
               {data.serviceDate}（{data.holiday ? "土休日ダイヤ" : "平日ダイヤ"}）
             </p>
           </div>
