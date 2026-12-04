@@ -115,7 +115,7 @@ function Board({
 }
 
 function Index(): ReactElement {
-  const { data, refetch, isFetching } = useSuspenseQuery(departuresQuery);
+  const { data, isFetching } = useSuspenseQuery(departuresQuery);
   const [tab, setTab] = useState("all");
   const now = useClock();
   const metroEmpty =
@@ -149,20 +149,15 @@ function Index(): ReactElement {
               {data.serviceDate}（{data.holiday ? "土休日ダイヤ" : "平日ダイヤ"}）
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col items-end gap-1">
             <span className="text-4xl font-semibold tabular-nums">
               {now === null
                 ? "--:--:--"
                 : now.toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo" })}
             </span>
-            <Button
-              variant="glass"
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              {isFetching ? "更新中…" : "更新"}
-            </Button>
+            <span className="text-xs text-muted-foreground">
+              {isFetching ? "更新中…" : "30秒ごとに自動更新"}
+            </span>
           </div>
         </Glass>
 
