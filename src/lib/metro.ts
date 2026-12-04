@@ -48,8 +48,8 @@ const DESTINATIONS = new Map(
 
 const THROUGH_LINES = new Map(
   Object.entries({
-    seibu: "西武線直通",
-    tobu: "東武線直通",
+    seibu: "西武直通",
+    tobu: "東武直通",
   }),
 );
 

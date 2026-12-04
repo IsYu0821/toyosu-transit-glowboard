@@ -26,8 +26,8 @@ describe("destinationName", () => {
 
 describe("throughLineName", () => {
   it("detects Seibu and Tobu through destinations", () => {
-    expect(throughLineName(KOTESASHI)).toBe("西武線直通");
-    expect(throughLineName("odpt.Station:Tobu.Tojo.Shiki")).toBe("東武線直通");
+    expect(throughLineName(KOTESASHI)).toBe("西武直通");
+    expect(throughLineName("odpt.Station:Tobu.Tojo.Shiki")).toBe("東武直通");
   });
 
   it("does not mark Tokyo Metro destinations as through services", () => {

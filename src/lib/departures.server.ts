@@ -194,7 +194,7 @@ async function metroDepartures(
           destinationId,
         ) ?? trainTypeName(item["odpt:trainType"]);
       const through = resolvedType === "S-TRAIN" ? undefined : throughLineName(destinationId);
-      const type = through === undefined ? resolvedType : "有楽町線内各駅";
+      const type = through === undefined ? resolvedType : "線内各駅";
       departures.push({
         kind: "metro",
         time: item["odpt:departureTime"],

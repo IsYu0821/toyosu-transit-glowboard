@@ -68,7 +68,7 @@ function Board({
   useEffect(() => {
     const id = setInterval(() => {
       setShowThrough((value) => !value);
-    }, 3000);
+    }, 1500);
     return () => {
       clearInterval(id);
     };
@@ -91,21 +91,15 @@ function Board({
                 key={`${d.time}-${d.platform}-${d.destination}-${String(i)}`}
                 className="grid grid-cols-[6rem_5rem_minmax(0,1fr)_auto_2.5rem] items-center gap-3 border-b border-led-frame/60 px-4 py-2 text-xl sm:text-2xl"
               >
-                <span className={`min-w-0 leading-tight ${typeClass(label)}`}>
-                  <span
-                    className={
-                      d.through === undefined
-                        ? "block truncate"
-                        : "block whitespace-nowrap text-xs sm:text-sm"
-                    }
-                  >
-                    {label}
-                  </span>
+                <span className={`min-w-0 break-words text-xl leading-tight ${typeClass(label)}`}>
+                  {label}
                 </span>
                 <span className="text-led-orange tabular-nums">{d.time}</span>
-                <span className="min-w-0 truncate text-led-white">
+                <span className="min-w-0 break-words leading-tight text-led-white">
                   {d.destination}
-                  {d.isLast ? <span className="ml-2 text-led-red">終電</span> : null}
+                  {d.isLast ? (
+                    <span className="ml-2 whitespace-nowrap text-led-red">終電</span>
+                  ) : null}
                 </span>
                 <span className="text-right text-base text-led-red sm:text-lg">
                   {departureAdvice(d.minutes) ?? ""}
