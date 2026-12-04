@@ -1,0 +1,8 @@
+node_modules
+dist
+.output
+.nitro
+.vinxi
+package-lock.json
+routeTree.gen.ts
+tools/oxlint

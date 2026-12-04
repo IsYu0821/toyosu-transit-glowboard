@@ -1,0 +1,328 @@
+import GtfsRealtimeBindings from "gtfs-realtime-bindings";
+import type { transit_realtime } from "gtfs-realtime-bindings";
+import { z } from "zod";
+
+import { createCache, getCached } from "./cache";
+import type { Departure, DeparturesResult } from "./departures";
+import { fetchBytes, fetchJson } from "./http";
+import { serviceClock, timeToMinutes } from "./service-clock";
+
+const PUBLIC_API = "https://api-public.odpt.org/api/v4";
+const API = "https://api.odpt.org/api/v4";
+const TOYOSU_STATION = "odpt.Station:TokyoMetro.Yurakucho.Toyosu";
+const MAX_AHEAD_MINUTES = 6 * 60;
+const TOYOSU_POLES = Array.from(
+  { length: 13 },
+  (_, index) => `odpt.BusstopPole:Toei.ToyosuStation.1025.${String(index + 1)}`,
+);
+
+const DESTINATIONS = new Map(
+  Object.entries({
+    Wakoshi: "和光市",
+    Shinkiba: "新木場",
+    KotakeMukaihara: "小竹向原",
+    Ikebukuro: "池袋",
+    Kawagoeshi: "川越市",
+    Shinrinkoen: "森林公園",
+    Ogawamachi: "小川町",
+    Shiki: "志木",
+    Asakadai: "朝霞台",
+    Kamifukuoka: "上福岡",
+    Hanno: "飯能",
+    Kotesashi: "小手指",
+    Tokorozawa: "所沢",
+    Hoya: "保谷",
+    ShakujiiKoen: "石神井公園",
+    Hibarigaoka: "ひばりヶ丘",
+    Kiyose: "清瀬",
+    Shinjukusanchome: "新宿三丁目",
+    Ichigaya: "市ケ谷",
+    Iidabashi: "飯田橋",
+    Toyosu: "豊洲",
+    Tsukishima: "月島",
+    Kawagoe: "川越",
+  }),
+);
+
+const TRAIN_TYPES = new Map(
+  Object.entries({
+    Local: "各停",
+    Express: "急行",
+    Rapid: "快速",
+    RapidExpress: "快速急行",
+    CommuterExpress: "通勤急行",
+    SemiExpress: "準急",
+    STrain: "S-TRAIN",
+    LimitedExpress: "特急",
+  }),
+);
+
+const stationTimetableSchema = z.array(
+  z.object({
+    "odpt:calendar": z.string(),
+    "odpt:railDirection": z.string().optional(),
+    "odpt:stationTimetableObject": z.array(
+      z.object({
+        "odpt:departureTime": z.string(),
+        "odpt:trainType": z.string().optional(),
+        "odpt:destinationStation": z.array(z.string()).optional(),
+        "odpt:isLast": z.boolean().optional(),
+      }),
+    ),
+  }),
+);
+
+const busTimetableSchema = z.array(
+  z.object({
+    "dc:title": z.string(),
+    "odpt:calendar": z.string(),
+    "odpt:busstopPole": z.string(),
+    "odpt:busstopPoleTimetableObject": z.array(
+      z.object({
+        "odpt:departureTime": z.string(),
+        "odpt:destinationSign": z.string().optional(),
+        "odpt:isMidnight": z.boolean().optional(),
+      }),
+    ),
+  }),
+);
+
+const calendarSchema = z.array(
+  z.object({ "owl:sameAs": z.string(), "odpt:day": z.array(z.string()).optional() }),
+);
+
+type StationTimetable = z.infer<typeof stationTimetableSchema>[number];
+type BusTimetable = z.infer<typeof busTimetableSchema>[number];
+
+const metroTimetableCache = createCache<Array<StationTimetable>>(8);
+const busTimetableCache = createCache<Array<BusTimetable>>(32);
+const calendarCache = createCache<Array<string>>(16);
+const alertCache = createCache<Array<string>>(1);
+const busVehicleCache = createCache<number>(1);
+
+function lastSegment(id: string): string {
+  return id.split(".").at(-1) ?? id;
+}
+
+function toHalfWidth(value: string): string {
+  return value.replaceAll(/[０-９Ａ-Ｚａ-ｚ]/gu, (character) =>
+    String.fromCodePoint((character.codePointAt(0) ?? 0) - 0xfe_e0),
+  );
+}
+
+function odptKey(): string | null {
+  const value = process.env["ODPT_CONSUMER_KEY"]?.trim() ?? "";
+  return value === "" ? null : value;
+}
+
+function metroTimetableUrl(key: string): string {
+  return `${API}/odpt:StationTimetable?odpt:station=${TOYOSU_STATION}&acl:consumerKey=${encodeURIComponent(key)}`;
+}
+
+async function metroTimetable(key: string): Promise<Array<StationTimetable>> {
+  const hit = await getCached(
+    metroTimetableCache,
+    "toyosu-yurakucho",
+    30 * 60_000,
+    6 * 3_600_000,
+    () => fetchJson(metroTimetableUrl(key), stationTimetableSchema),
+  );
+  return hit.value;
+}
+
+async function metroDepartures(
+  key: string,
+  holiday: boolean,
+  nowMinutes: number,
+): Promise<Array<Departure>> {
+  const data = await metroTimetable(key);
+  const wantedCalendar = holiday ? "SaturdayHoliday" : "Weekday";
+  const departures: Array<Departure> = [];
+  for (const table of data) {
+    const calendar = lastSegment(table["odpt:calendar"]);
+    const usesToday =
+      calendar === wantedCalendar ||
+      (holiday && (calendar === "Holiday" || calendar === "Saturday"));
+    if (!usesToday) {
+      continue;
+    }
+    const platform = lastSegment(table["odpt:railDirection"] ?? "") === "Shinkiba" ? "1" : "2";
+    for (const item of table["odpt:stationTimetableObject"]) {
+      const minutes = timeToMinutes(item["odpt:departureTime"]);
+      if (minutes < nowMinutes || minutes > nowMinutes + MAX_AHEAD_MINUTES) {
+        continue;
+      }
+      const destination = lastSegment(item["odpt:destinationStation"]?.[0] ?? "");
+      departures.push({
+        kind: "metro",
+        time: item["odpt:departureTime"],
+        minutes,
+        type: TRAIN_TYPES.get(lastSegment(item["odpt:trainType"] ?? "Local")) ?? "各停",
+        destination: DESTINATIONS.get(destination) ?? destination,
+        platform,
+        isLast: item["odpt:isLast"] === true,
+      });
+    }
+  }
+  return departures;
+}
+
+async function busTimetable(pole: string): Promise<Array<BusTimetable>> {
+  const hit = await getCached(busTimetableCache, pole, 60 * 60_000, 12 * 3_600_000, () =>
+    fetchJson(
+      `${PUBLIC_API}/odpt:BusstopPoleTimetable?odpt:busstopPole=${encodeURIComponent(pole)}`,
+      busTimetableSchema,
+    ),
+  );
+  return hit.value;
+}
+
+async function calendarDays(id: string): Promise<Array<string>> {
+  if (!id.includes("Specific")) {
+    return [];
+  }
+  const hit = await getCached(calendarCache, id, 6 * 3_600_000, 24 * 3_600_000, () =>
+    fetchJson(
+      `${PUBLIC_API}/odpt:Calendar?owl:sameAs=${encodeURIComponent(id)}`,
+      calendarSchema,
+    ).then((data) => data[0]?.["odpt:day"] ?? []),
+  );
+  return hit.value;
+}
+
+async function busDepartures(
+  date: string,
+  holiday: boolean,
+  nowMinutes: number,
+): Promise<Array<Departure>> {
+  const settled = await Promise.allSettled(TOYOSU_POLES.map((pole) => busTimetable(pole)));
+  if (settled.every((result) => result.status === "rejected")) {
+    throw new Error("All bus stop timetables failed to load");
+  }
+  const tables = settled.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+  const calendars = [...new Set(tables.map((table) => table["odpt:calendar"]))];
+  const dayMap = new Map(
+    await Promise.all(
+      calendars.map(async (calendar) => [calendar, await calendarDays(calendar)] as const),
+    ),
+  );
+  const departures: Array<Departure> = [];
+  for (const table of tables) {
+    const calendar = table["odpt:calendar"];
+    const days = dayMap.get(calendar) ?? [];
+    const runs = calendar.includes("Specific")
+      ? days.includes(date)
+      : (holiday ? ["SaturdayHoliday", "Holiday", "Saturday"] : ["Weekday"]).includes(
+          lastSegment(calendar),
+        );
+    if (!runs) {
+      continue;
+    }
+    const route = toHalfWidth(table["dc:title"].split(":")[0] ?? "");
+    for (const item of table["odpt:busstopPoleTimetableObject"]) {
+      const minutes = timeToMinutes(item["odpt:departureTime"], item["odpt:isMidnight"] === true);
+      if (minutes < nowMinutes || minutes > nowMinutes + MAX_AHEAD_MINUTES) {
+        continue;
+      }
+      departures.push({
+        kind: "bus",
+        time: item["odpt:departureTime"],
+        minutes,
+        type: route,
+        destination: item["odpt:destinationSign"] ?? "",
+        platform: lastSegment(table["odpt:busstopPole"]),
+        isLast: false,
+      });
+    }
+  }
+  return departures;
+}
+
+function pickText(value: transit_realtime.ITranslatedString | null | undefined): string {
+  const translations = value?.translation ?? [];
+  const japanese = translations.find((item) => item.language === "ja") ?? translations[0];
+  return japanese?.text ?? "";
+}
+
+async function metroAlerts(key: string): Promise<Array<string>> {
+  const hit = await getCached(alertCache, "yurakucho", 60_000, 10 * 60_000, async () => {
+    const bytes = await fetchBytes(
+      `${API}/gtfs/realtime/tokyometro_odpt_train_alert?acl:consumerKey=${encodeURIComponent(key)}`,
+    );
+    const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes);
+    const texts: Array<string> = [];
+    for (const entity of feed.entity) {
+      const alert = entity.alert;
+      if (alert === null || alert === undefined) {
+        continue;
+      }
+      const routes = (alert.informedEntity ?? [])
+        .map((informed) => informed.routeId ?? "")
+        .join(" ");
+      const text = [pickText(alert.headerText), pickText(alert.descriptionText)]
+        .filter((part) => part !== "")
+        .join(" ");
+      const targetsYurakucho =
+        routes === "" || /Yurakucho|有楽町|Y/u.test(routes) || text.includes("有楽町");
+      if (text !== "" && targetsYurakucho) {
+        texts.push(text);
+      }
+    }
+    return texts;
+  });
+  return hit.value;
+}
+
+async function busesAtToyosu(): Promise<number> {
+  const hit = await getCached(busVehicleCache, "toyosu", 30_000, 5 * 60_000, async () => {
+    const bytes = await fetchBytes(`${PUBLIC_API}/gtfs/realtime/ToeiBus`);
+    const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes);
+    return feed.entity.filter((entity) => (entity.vehicle?.stopId ?? "").startsWith("1025-"))
+      .length;
+  });
+  return hit.value;
+}
+
+interface Settled<T> {
+  value: T;
+  ok: boolean;
+}
+
+async function settle<T>(request: Promise<T>, fallback: T): Promise<Settled<T>> {
+  try {
+    return { value: await request, ok: true };
+  } catch {
+    return { value: fallback, ok: false };
+  }
+}
+
+function byMinutes(a: Departure, b: Departure): number {
+  return a.minutes - b.minutes;
+}
+
+export async function loadDepartures(): Promise<DeparturesResult> {
+  const { date, minutes, holiday } = serviceClock(new Date());
+  const key = odptKey();
+  const [metro, bus, alerts, nearby] = await Promise.all([
+    key === null
+      ? Promise.resolve<Settled<Array<Departure>>>({ value: [], ok: false })
+      : settle(metroDepartures(key, holiday, minutes), []),
+    settle(busDepartures(date, holiday, minutes), []),
+    key === null
+      ? Promise.resolve<Settled<Array<string>>>({ value: [], ok: true })
+      : settle(metroAlerts(key), []),
+    settle(busesAtToyosu(), 0),
+  ]);
+
+  return {
+    serviceDate: date,
+    holiday,
+    metroStatus: key === null ? "missing-key" : metro.ok ? "ok" : "error",
+    busStatus: bus.ok ? "ok" : "error",
+    metro: metro.value.toSorted(byMinutes).slice(0, 12),
+    bus: bus.value.toSorted(byMinutes).slice(0, 16),
+    alerts: alerts.value,
+    busesAtStop: nearby.value,
+    fetchedAt: new Date().toISOString(),
+  };
+}
