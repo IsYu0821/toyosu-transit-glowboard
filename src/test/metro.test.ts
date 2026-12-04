@@ -29,8 +29,8 @@ describe("platformForDirection", () => {
     expect(platformForDirection("odpt.RailDirection:TokyoMetro.ShinKiba")).toBe("1");
   });
 
-  it("uses platform 2 for the opposite direction", () => {
-    expect(platformForDirection("odpt.RailDirection:TokyoMetro.Wakoshi")).toBe("2");
+  it("uses platform 4 for the opposite direction", () => {
+    expect(platformForDirection("odpt.RailDirection:TokyoMetro.Wakoshi")).toBe("4");
   });
 });
 

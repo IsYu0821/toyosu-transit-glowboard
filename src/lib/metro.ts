@@ -79,8 +79,8 @@ export function trainTypeName(id: string | undefined): string {
   return TRAIN_TYPES.get(name.toLowerCase()) ?? name;
 }
 
-export function platformForDirection(id: string): "1" | "2" {
-  return lastSegment(id).toLowerCase() === "shinkiba" ? "1" : "2";
+export function platformForDirection(id: string): "1" | "4" {
+  return lastSegment(id).toLowerCase() === "shinkiba" ? "1" : "4";
 }
 
 export function buildTrainTypeIndex(
