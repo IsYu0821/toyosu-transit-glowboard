@@ -6,6 +6,7 @@ import { summarizeBusVehicles } from "./bus-realtime";
 import { createCache, getCached } from "./cache";
 import type { Departure, DeparturesResult } from "./departures";
 import { fetchBytes, fetchJson } from "./http";
+import { calendarName, lastSegment } from "./odpt";
 import { serviceClock, timeToMinutes } from "./service-clock";
 
 const PUBLIC_API = "https://api-public.odpt.org/api/v4";
@@ -110,10 +111,6 @@ interface BusRealtime {
 
 const EMPTY_BUS_REALTIME: BusRealtime = { total: 0, poles: {}, at: null };
 
-function lastSegment(id: string): string {
-  return id.split(".").at(-1) ?? id;
-}
-
 function toHalfWidth(value: string): string {
   return value.replaceAll(/[０-９Ａ-Ｚａ-ｚ]/gu, (character) =>
     String.fromCodePoint((character.codePointAt(0) ?? 0) - 0xfe_e0),
@@ -149,7 +146,7 @@ async function metroDepartures(
   const wantedCalendar = holiday ? "SaturdayHoliday" : "Weekday";
   const departures: Array<Departure> = [];
   for (const table of data) {
-    const calendar = lastSegment(table["odpt:calendar"]);
+    const calendar = calendarName(table["odpt:calendar"]);
     const usesToday =
       calendar === wantedCalendar ||
       (holiday && (calendar === "Holiday" || calendar === "Saturday"));
@@ -223,7 +220,7 @@ async function busDepartures(
     const runs = calendar.includes("Specific")
       ? days.includes(date)
       : (holiday ? ["SaturdayHoliday", "Holiday", "Saturday"] : ["Weekday"]).includes(
-          lastSegment(calendar),
+          calendarName(calendar),
         );
     if (!runs) {
       continue;
