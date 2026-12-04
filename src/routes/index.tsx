@@ -89,19 +89,19 @@ function Board({
             return (
               <li
                 key={`${d.time}-${d.platform}-${d.destination}-${String(i)}`}
-                className="grid grid-cols-[6rem_5rem_minmax(0,1fr)_auto_2.5rem] items-center gap-3 border-b border-led-frame/60 px-4 py-2 text-xl sm:text-2xl"
+                className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-led-frame/60 px-4 py-2 text-xl sm:grid sm:grid-cols-[6rem_5rem_minmax(0,1fr)_auto_2.5rem] sm:items-center sm:gap-3 sm:text-2xl"
               >
                 <span className={`min-w-0 break-words text-xl leading-tight ${typeClass(label)}`}>
                   {label}
                 </span>
                 <span className="text-led-orange tabular-nums">{d.time}</span>
-                <span className="min-w-0 break-words leading-tight text-led-white">
+                <span className="order-last w-full min-w-0 break-words leading-tight text-led-white sm:order-none sm:w-auto">
                   {d.destination}
                   {d.isLast ? (
                     <span className="ml-2 whitespace-nowrap text-led-red">終電</span>
                   ) : null}
                 </span>
-                <span className="text-right text-base text-led-red sm:text-lg">
+                <span className="ml-auto text-right text-base text-led-red sm:ml-0 sm:text-lg">
                   {departureAdvice(d.minutes) ?? ""}
                 </span>
                 <span className="text-right text-led-green">{d.platform}</span>
