@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildTrainTypeIndex,
   destinationName,
-  isSTrainDeparture,
   platformForDirection,
   trainTypeFromIndex,
   trainTypeName,
@@ -38,25 +37,13 @@ describe("trainTypeName", () => {
   it("maps ODPT train types", () => {
     expect(trainTypeName("odpt.TrainType:TokyoMetro.Local")).toBe("各停");
     expect(trainTypeName("odpt.TrainType:TokyoMetro.STrain")).toBe("S-TRAIN");
+    expect(trainTypeName("odpt.TrainType:TokyoMetro.S-TRAIN")).toBe("S-TRAIN");
+    expect(trainTypeName("odpt.TrainType:TokyoMetro.RapidExpress")).toBe("快速急行");
+    expect(trainTypeName("odpt.TrainType:TokyoMetro.SemiExpress")).toBe("準急");
   });
 
   it("keeps an unknown train type visible", () => {
     expect(trainTypeName("odpt.TrainType:TokyoMetro.Something")).toBe("Something");
-  });
-});
-
-describe("isSTrainDeparture", () => {
-  it("detects weekday S-TRAIN departures to Kotesashi", () => {
-    expect(isSTrainDeparture(18 * 60 + 29, KOTESASHI, true)).toBe(true);
-    expect(isSTrainDeparture(20 * 60 + 30, KOTESASHI, true)).toBe(true);
-  });
-
-  it("does not label ordinary or holiday departures as S-TRAIN", () => {
-    expect(isSTrainDeparture(18 * 60 + 30, KOTESASHI, true)).toBe(false);
-    expect(isSTrainDeparture(18 * 60 + 29, "odpt.Station:TokyoMetro.Yurakucho.Wakoshi", true)).toBe(
-      false,
-    );
-    expect(isSTrainDeparture(18 * 60 + 29, KOTESASHI, false)).toBe(false);
   });
 });
 
@@ -73,12 +60,30 @@ describe("buildTrainTypeIndex", () => {
     ],
   };
 
+  const sTrain: TrainTimetableLike = {
+    "odpt:trainNumber": "B1751M",
+    "odpt:trainType": "odpt.TrainType:TokyoMetro.S-TRAIN",
+    "odpt:destinationStation": [KOTESASHI],
+    "odpt:trainTimetableObject": [
+      {
+        "odpt:departureStation": TOYOSU,
+        "odpt:departureTime": "17:29",
+      },
+    ],
+  };
+
   it("indexes train types by train number and Toyosu departure", () => {
     const index = buildTrainTypeIndex([timetable], TOYOSU);
     expect(index.byNumber.get("B1234")).toBe("快速");
     expect(index.byTime.get("18:29|kotesashi")).toBe("快速");
     expect(trainTypeFromIndex(index, "B1234", "18:29", KOTESASHI)).toBe("快速");
     expect(trainTypeFromIndex(index, undefined, "18:29", KOTESASHI)).toBe("快速");
+  });
+
+  it("resolves S-TRAIN by train number and by departure", () => {
+    const index = buildTrainTypeIndex([sTrain], TOYOSU);
+    expect(trainTypeFromIndex(index, "B1751M", "17:29", KOTESASHI)).toBe("S-TRAIN");
+    expect(trainTypeFromIndex(index, undefined, "17:29", KOTESASHI)).toBe("S-TRAIN");
   });
 
   it("does not match an unknown departure", () => {

@@ -9,7 +9,6 @@ import { fetchBytes, fetchJson } from "./http";
 import {
   buildTrainTypeIndex,
   destinationName,
-  isSTrainDeparture,
   platformForDirection,
   trainTypeFromIndex,
   trainTypeName,
@@ -177,16 +176,13 @@ async function metroDepartures(
         continue;
       }
       const destinationId = item["odpt:destinationStation"]?.[0] ?? "";
-      const stationType = trainTypeName(item["odpt:trainType"]);
       const type =
-        isSTrainDeparture(minutes, destinationId, !holiday) && stationType === "各停"
-          ? "S-TRAIN"
-          : (trainTypeFromIndex(
-              typeIndex,
-              item["odpt:trainNumber"],
-              item["odpt:departureTime"],
-              destinationId,
-            ) ?? stationType);
+        trainTypeFromIndex(
+          typeIndex,
+          item["odpt:trainNumber"],
+          item["odpt:departureTime"],
+          destinationId,
+        ) ?? trainTypeName(item["odpt:trainType"]);
       departures.push({
         kind: "metro",
         time: item["odpt:departureTime"],

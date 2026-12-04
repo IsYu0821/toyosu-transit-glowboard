@@ -61,14 +61,6 @@ const TRAIN_TYPES = new Map(
   }),
 );
 
-const S_TRAIN_MINUTES: ReadonlySet<number> = new Set([
-  17 * 60 + 29,
-  18 * 60 + 29,
-  19 * 60 + 29,
-  20 * 60 + 30,
-  21 * 60 + 30,
-]);
-
 export function destinationName(id: string): string {
   const name = lastSegment(id);
   return DESTINATIONS.get(name.toLowerCase()) ?? name;
@@ -128,16 +120,4 @@ export function trainTypeFromIndex(
     }
   }
   return index.byTime.get(`${time}|${lastSegment(destinationId).toLowerCase()}`);
-}
-
-export function isSTrainDeparture(
-  minutes: number,
-  destinationId: string,
-  weekday: boolean,
-): boolean {
-  return (
-    weekday &&
-    S_TRAIN_MINUTES.has(minutes) &&
-    lastSegment(destinationId).toLowerCase() === "kotesashi"
-  );
 }
