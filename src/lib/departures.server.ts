@@ -6,6 +6,14 @@ import { summarizeBusVehicles } from "./bus-realtime";
 import { createCache, getCached } from "./cache";
 import type { Departure, DeparturesResult } from "./departures";
 import { fetchBytes, fetchJson } from "./http";
+import {
+  buildTrainTypeIndex,
+  destinationName,
+  isSTrainDeparture,
+  platformForDirection,
+  trainTypeFromIndex,
+  trainTypeName,
+} from "./metro";
 import { calendarName, lastSegment } from "./odpt";
 import { serviceClock, timeToMinutes } from "./service-clock";
 
@@ -19,47 +27,6 @@ const TOYOSU_POLES = Array.from(
   (_, index) => `odpt.BusstopPole:Toei.ToyosuStation.1025.${String(index + 1)}`,
 );
 
-const DESTINATIONS = new Map(
-  Object.entries({
-    Wakoshi: "和光市",
-    Shinkiba: "新木場",
-    KotakeMukaihara: "小竹向原",
-    Ikebukuro: "池袋",
-    Kawagoeshi: "川越市",
-    Shinrinkoen: "森林公園",
-    Ogawamachi: "小川町",
-    Shiki: "志木",
-    Asakadai: "朝霞台",
-    Kamifukuoka: "上福岡",
-    Hanno: "飯能",
-    Kotesashi: "小手指",
-    Tokorozawa: "所沢",
-    Hoya: "保谷",
-    ShakujiiKoen: "石神井公園",
-    Hibarigaoka: "ひばりヶ丘",
-    Kiyose: "清瀬",
-    Shinjukusanchome: "新宿三丁目",
-    Ichigaya: "市ケ谷",
-    Iidabashi: "飯田橋",
-    Toyosu: "豊洲",
-    Tsukishima: "月島",
-    Kawagoe: "川越",
-  }),
-);
-
-const TRAIN_TYPES = new Map(
-  Object.entries({
-    Local: "各停",
-    Express: "急行",
-    Rapid: "快速",
-    RapidExpress: "快速急行",
-    CommuterExpress: "通勤急行",
-    SemiExpress: "準急",
-    STrain: "S-TRAIN",
-    LimitedExpress: "特急",
-  }),
-);
-
 const stationTimetableSchema = z.array(
   z.object({
     "odpt:calendar": z.string(),
@@ -67,11 +34,30 @@ const stationTimetableSchema = z.array(
     "odpt:stationTimetableObject": z.array(
       z.object({
         "odpt:departureTime": z.string(),
+        "odpt:trainNumber": z.string().optional(),
         "odpt:trainType": z.string().optional(),
         "odpt:destinationStation": z.array(z.string()).optional(),
         "odpt:isLast": z.boolean().optional(),
       }),
     ),
+  }),
+);
+
+const trainTimetableSchema = z.array(
+  z.object({
+    "odpt:calendar": z.string().optional(),
+    "odpt:trainType": z.string().optional(),
+    "odpt:trainNumber": z.string().optional(),
+    "odpt:destinationStation": z.array(z.string()).optional(),
+    "odpt:trainTimetableObject": z
+      .array(
+        z.object({
+          "odpt:departureTime": z.string().optional(),
+          "odpt:departureStation": z.string().optional(),
+          "odpt:arrivalStation": z.string().optional(),
+        }),
+      )
+      .optional(),
   }),
 );
 
@@ -95,9 +81,11 @@ const calendarSchema = z.array(
 );
 
 type StationTimetable = z.infer<typeof stationTimetableSchema>[number];
+type TrainTimetable = z.infer<typeof trainTimetableSchema>[number];
 type BusTimetable = z.infer<typeof busTimetableSchema>[number];
 
 const metroTimetableCache = createCache<Array<StationTimetable>>(8);
+const trainTimetableCache = createCache<Array<TrainTimetable>>(4);
 const busTimetableCache = createCache<Array<BusTimetable>>(32);
 const calendarCache = createCache<Array<string>>(16);
 const alertCache = createCache<Array<string>>(1);
@@ -137,13 +125,42 @@ async function metroTimetable(key: string): Promise<Array<StationTimetable>> {
   return hit.value;
 }
 
+function trainTimetableUrl(key: string, calendar: string): string {
+  return `${API}/odpt:TrainTimetable?odpt:operator=odpt.Operator:TokyoMetro&odpt:railway=odpt.Railway:TokyoMetro.Yurakucho&odpt:calendar=${encodeURIComponent(calendar)}&acl:consumerKey=${encodeURIComponent(key)}`;
+}
+
+async function yurakuchoTrainTimetables(
+  key: string,
+  calendar: string,
+): Promise<Array<TrainTimetable>> {
+  const hit = await getCached(
+    trainTimetableCache,
+    `yurakucho-${calendar}`,
+    30 * 60_000,
+    6 * 3_600_000,
+    () =>
+      fetchJson(trainTimetableUrl(key, calendar), trainTimetableSchema).then((data) => {
+        const wanted = calendarName(calendar);
+        return data.filter((timetable) => {
+          const value = timetable["odpt:calendar"];
+          return value === undefined || calendarName(value) === wanted;
+        });
+      }),
+  );
+  return hit.value;
+}
+
 async function metroDepartures(
   key: string,
   holiday: boolean,
   nowMinutes: number,
 ): Promise<Array<Departure>> {
-  const data = await metroTimetable(key);
   const wantedCalendar = holiday ? "SaturdayHoliday" : "Weekday";
+  const [data, trainTimetables] = await Promise.all([
+    metroTimetable(key),
+    settle(yurakuchoTrainTimetables(key, `odpt.Calendar:${wantedCalendar}`), []),
+  ]);
+  const typeIndex = buildTrainTypeIndex(trainTimetables.value, TOYOSU_STATION);
   const departures: Array<Departure> = [];
   for (const table of data) {
     const calendar = calendarName(table["odpt:calendar"]);
@@ -153,19 +170,29 @@ async function metroDepartures(
     if (!usesToday) {
       continue;
     }
-    const platform = lastSegment(table["odpt:railDirection"] ?? "") === "Shinkiba" ? "1" : "2";
+    const platform = platformForDirection(table["odpt:railDirection"] ?? "");
     for (const item of table["odpt:stationTimetableObject"]) {
       const minutes = timeToMinutes(item["odpt:departureTime"]);
       if (minutes < nowMinutes || minutes > nowMinutes + MAX_AHEAD_MINUTES) {
         continue;
       }
-      const destination = lastSegment(item["odpt:destinationStation"]?.[0] ?? "");
+      const destinationId = item["odpt:destinationStation"]?.[0] ?? "";
+      const stationType = trainTypeName(item["odpt:trainType"]);
+      const type =
+        isSTrainDeparture(minutes, destinationId, !holiday) && stationType === "各停"
+          ? "S-TRAIN"
+          : (trainTypeFromIndex(
+              typeIndex,
+              item["odpt:trainNumber"],
+              item["odpt:departureTime"],
+              destinationId,
+            ) ?? stationType);
       departures.push({
         kind: "metro",
         time: item["odpt:departureTime"],
         minutes,
-        type: TRAIN_TYPES.get(lastSegment(item["odpt:trainType"] ?? "Local")) ?? "各停",
-        destination: DESTINATIONS.get(destination) ?? destination,
+        type,
+        destination: destinationName(destinationId),
         platform,
         isLast: item["odpt:isLast"] === true,
       });

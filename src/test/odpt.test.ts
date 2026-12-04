@@ -15,7 +15,7 @@ describe("calendarName", () => {
 
 describe("lastSegment", () => {
   it("returns the last dot-separated segment", () => {
-    expect(lastSegment("odpt.RailDirection:TokyoMetro.Shinkiba")).toBe("Shinkiba");
+    expect(lastSegment("odpt.RailDirection:TokyoMetro.ShinKiba")).toBe("ShinKiba");
     expect(lastSegment("odpt.Station:TokyoMetro.Yurakucho.Toyosu")).toBe("Toyosu");
   });
 });
