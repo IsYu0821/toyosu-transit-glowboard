@@ -2,7 +2,7 @@ import GtfsRealtimeBindings from "gtfs-realtime-bindings";
 import type { transit_realtime } from "gtfs-realtime-bindings";
 import { z } from "zod";
 
-import { summarizeBusVehicles } from "./bus-realtime";
+import { summarizeBuses } from "./bus-realtime";
 import { createCache, getCached } from "./cache";
 import type { Departure, DeparturesResult } from "./departures";
 import { fetchBytes, fetchJson } from "./http";
@@ -20,7 +20,7 @@ import { serviceClock, timeToMinutes } from "./service-clock";
 const PUBLIC_API = "https://api-public.odpt.org/api/v4";
 const API = "https://api.odpt.org/api/v4";
 const TOYOSU_STATION = "odpt.Station:TokyoMetro.Yurakucho.Toyosu";
-const TOEI_BUS_REALTIME = `${PUBLIC_API}/gtfs/realtime/ToeiBus`;
+const TOEI_BUS_URL = `${PUBLIC_API}/odpt:Bus?odpt:operator=odpt.Operator:Toei`;
 const MAX_AHEAD_MINUTES = 6 * 60;
 const TOYOSU_POLES = Array.from(
   { length: 13 },
@@ -76,6 +76,14 @@ const busTimetableSchema = z.array(
   }),
 );
 
+const busRealtimeSchema = z.array(
+  z.object({
+    "dc:date": z.string().optional(),
+    "odpt:fromBusstopPole": z.string().optional(),
+    "odpt:toBusstopPole": z.string().optional(),
+  }),
+);
+
 const calendarSchema = z.array(
   z.object({ "owl:sameAs": z.string(), "odpt:day": z.array(z.string()).optional() }),
 );
@@ -83,13 +91,14 @@ const calendarSchema = z.array(
 type StationTimetable = z.infer<typeof stationTimetableSchema>[number];
 type TrainTimetable = z.infer<typeof trainTimetableSchema>[number];
 type BusTimetable = z.infer<typeof busTimetableSchema>[number];
+type BusRealtimeItem = z.infer<typeof busRealtimeSchema>[number];
 
 const metroTimetableCache = createCache<Array<StationTimetable>>(8);
 const trainTimetableCache = createCache<Array<TrainTimetable>>(4);
 const busTimetableCache = createCache<Array<BusTimetable>>(32);
 const calendarCache = createCache<Array<string>>(16);
 const alertCache = createCache<Array<string>>(1);
-const busVehicleCache = createCache<BusRealtime>(1);
+const busRealtimeCache = createCache<BusRealtime>(1);
 
 interface BusRealtime {
   total: number;
@@ -185,7 +194,7 @@ async function metroDepartures(
           destinationId,
         ) ?? trainTypeName(item["odpt:trainType"]);
       const through = resolvedType === "S-TRAIN" ? undefined : throughLineName(destinationId);
-      const type = through === undefined ? resolvedType : "有楽町線内 各駅";
+      const type = through === undefined ? resolvedType : "有楽町線内各駅";
       departures.push({
         kind: "metro",
         time: item["odpt:departureTime"],
@@ -307,22 +316,29 @@ async function metroAlerts(key: string): Promise<Array<string>> {
   return hit.value;
 }
 
-function feedUpdatedAt(feed: transit_realtime.IFeedMessage): string {
-  const timestamp = feed.header?.timestamp;
-  if (timestamp === null || timestamp === undefined) {
-    return new Date().toISOString();
+function latestBusTimestamp(buses: Array<BusRealtimeItem>): string | null {
+  let latestMillis = Number.NEGATIVE_INFINITY;
+  let latest: string | null = null;
+  for (const bus of buses) {
+    const value = bus["dc:date"];
+    if (value === undefined) {
+      continue;
+    }
+    const millis = Date.parse(value);
+    if (Number.isFinite(millis) && millis > latestMillis) {
+      latestMillis = millis;
+      latest = new Date(millis).toISOString();
+    }
   }
-  const millis = Number(timestamp) * 1000;
-  return Number.isFinite(millis) ? new Date(millis).toISOString() : new Date().toISOString();
+  return latest;
 }
 
 async function busesAtToyosu(): Promise<BusRealtime> {
-  const hit = await getCached(busVehicleCache, "toyosu", 30_000, 5 * 60_000, async () => {
-    const bytes = await fetchBytes(TOEI_BUS_REALTIME);
-    const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(bytes);
+  const hit = await getCached(busRealtimeCache, "toyosu", 30_000, 5 * 60_000, async () => {
+    const buses = await fetchJson(TOEI_BUS_URL, busRealtimeSchema);
     return {
-      ...summarizeBusVehicles(feed.entity),
-      at: feedUpdatedAt(feed),
+      ...summarizeBuses(buses),
+      at: latestBusTimestamp(buses),
     };
   });
   return hit.value;

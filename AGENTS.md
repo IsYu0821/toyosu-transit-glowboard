@@ -26,7 +26,7 @@ Node.js 24 LTS が必要。依存関係は npm で管理する (`package-lock.js
 - `src/lib/departures.server.ts` — ODPT と GTFS-RT の取得・集約。`.server.ts`
   はクライアントバンドルに含めない。
 - `src/routes/api/departures.ts` — 公開 JSON API。
-- `src/lib/bus-realtime.ts` — 都営バス GTFS-RT (VehiclePosition) の車両集計。
+- `src/lib/bus-realtime.ts` — 都営バス ODPT Bus リアルタイム情報の車両集計。
 - `src/lib/http.ts` — タイムアウト・再試行付きの HTTP クライアント。
 - `src/lib/cache.ts` — TTL と stale fallback を備えたプロセス内キャッシュ。
 - `vite.config.ts` — `VERCEL=1` のときだけ Nitro の `vercel` preset を使う。

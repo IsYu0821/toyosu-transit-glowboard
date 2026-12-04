@@ -7,7 +7,7 @@
 - 有楽町線の時刻表・種別・行先・番線・終電表示
 - 豊洲駅前の都営バス時刻表 (のりば・系統・行先)
 - 東京メトロ GTFS-RT の運行情報
-- 都営バス GTFS-RT による豊洲駅前付近の車両数とのりば別内訳
+- 都営バス ODPT リアルタイム情報による豊洲駅前付近の車両数とのりば別内訳
 - 平日 / 土休日ダイヤの自動判定 (振替休日を含む)
 - 30 秒間隔の自動更新と手動更新
 - 公開 JSON API (`/api/departures`)
@@ -34,7 +34,7 @@ src/
 ├── lib/
 │   ├── departures.server.ts      ODPT / GTFS-RT の取得と集約 (server only)
 │   ├── departures.functions.ts   ページ用サーバー関数
-│   ├── bus-realtime.ts           都営バス GTFS-RT の車両集計
+│   ├── bus-realtime.ts           都営バス ODPT Bus の車両集計
 │   ├── http.ts                   タイムアウト・再試行付き HTTP クライアント
 │   ├── cache.ts                  TTL + stale キャッシュ
 │   └── service-clock.ts          運行日・ダイヤ判定
@@ -140,11 +140,11 @@ npx vercel --prod
 
 `/api/departures` は CORS を許可しているため、外部のサイネージやダッシュボードからも利用できます。上流への負荷を抑えるため、短周期のポーリングは避けてください。
 
-レスポンスの `busesAtStop` は豊洲駅前付近にいる都営バス車両数、`busPoles` はのりば別の内訳、`busRealtimeAt` は GTFS-RT の更新時刻です。
+レスポンスの `busesAtStop` は豊洲駅前付近にいる都営バス車両数、`busPoles` はのりば別の内訳、`busRealtimeAt` は ODPT Bus の更新時刻です。
 
 ## データについて
 
 - データ出典: 公共交通オープンデータセンター (ODPT)
 - 東京メトロの時刻表・GTFS-RT は ODPT アクセストークンが必要です。
-- 都営バスの GTFS-RT は公開 API を利用しています。このフィードは車両位置のみで、到着予測や遅延情報 (TripUpdate) は含まれません。
+- 都営バスの車両位置は公開 ODPT Bus API を利用しています。このデータは車両位置のみで、到着予測や遅延情報は含まれません。
 - 表示は時刻表を基準にしており、遅延時も時刻表の時刻を表示します。

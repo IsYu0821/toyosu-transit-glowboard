@@ -64,6 +64,16 @@ function Board({
   empty: string;
   platformLabel: string;
 }): ReactElement {
+  const [showThrough, setShowThrough] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setShowThrough((value) => !value);
+    }, 3000);
+    return () => {
+      clearInterval(id);
+    };
+  }, []);
+
   return (
     <div className="led-board overflow-hidden rounded-xl">
       <div className="flex items-center justify-between border-b border-led-frame px-4 py-2 text-sm text-led-white">
@@ -74,32 +84,36 @@ function Board({
         <p className="px-4 py-8 text-center text-led-orange">{empty}</p>
       ) : (
         <ul>
-          {rows.map((d, i) => (
-            <li
-              key={`${d.time}-${d.platform}-${d.destination}-${String(i)}`}
-              className="grid grid-cols-[6rem_5rem_minmax(0,1fr)_auto_2.5rem] items-center gap-3 border-b border-led-frame/60 px-4 py-2 text-xl sm:text-2xl"
-            >
-              <span className={`flex min-w-0 flex-col leading-tight ${typeClass(d.type)}`}>
-                <span className={d.through === undefined ? "truncate" : "text-sm sm:text-base"}>
-                  {d.type}
-                </span>
-                {d.through === undefined ? null : (
-                  <span className="whitespace-nowrap text-xs text-led-orange sm:text-sm">
-                    {d.through}
+          {rows.map((d, i) => {
+            const label = d.through !== undefined && showThrough ? d.through : d.type;
+            return (
+              <li
+                key={`${d.time}-${d.platform}-${d.destination}-${String(i)}`}
+                className="grid grid-cols-[6rem_5rem_minmax(0,1fr)_auto_2.5rem] items-center gap-3 border-b border-led-frame/60 px-4 py-2 text-xl sm:text-2xl"
+              >
+                <span className={`min-w-0 leading-tight ${typeClass(label)}`}>
+                  <span
+                    className={
+                      d.through === undefined
+                        ? "block truncate"
+                        : "block whitespace-nowrap text-xs sm:text-sm"
+                    }
+                  >
+                    {label}
                   </span>
-                )}
-              </span>
-              <span className="text-led-orange tabular-nums">{d.time}</span>
-              <span className="min-w-0 truncate text-led-white">
-                {d.destination}
-                {d.isLast ? <span className="ml-2 text-led-red">終電</span> : null}
-              </span>
-              <span className="text-right text-base text-led-red sm:text-lg">
-                {departureAdvice(d.minutes) ?? ""}
-              </span>
-              <span className="text-right text-led-green">{d.platform}</span>
-            </li>
-          ))}
+                </span>
+                <span className="text-led-orange tabular-nums">{d.time}</span>
+                <span className="min-w-0 truncate text-led-white">
+                  {d.destination}
+                  {d.isLast ? <span className="ml-2 text-led-red">終電</span> : null}
+                </span>
+                <span className="text-right text-base text-led-red sm:text-lg">
+                  {departureAdvice(d.minutes) ?? ""}
+                </span>
+                <span className="text-right text-led-green">{d.platform}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -209,13 +223,12 @@ function Index(): ReactElement {
             />
             {busRealtimeUpdatedAt === null ? (
               <p className="text-sm text-muted-foreground">
-                現在 豊洲駅前付近のバス: 情報を取得できません（GTFS-RT）
+                現在 豊洲駅前付近のバス: 情報を取得できません（ODPT）
               </p>
             ) : (
               <>
                 <p className="text-sm text-muted-foreground">
-                  現在 豊洲駅前付近のバス: {data.busesAtStop}台（GTFS-RT 更新 {busRealtimeUpdatedAt}
-                  ）
+                  現在 豊洲駅前付近のバス: {data.busesAtStop}台（ODPT 更新 {busRealtimeUpdatedAt}）
                 </p>
                 {busPoleSummary === "" ? null : (
                   <p className="text-sm text-muted-foreground">のりば別: {busPoleSummary}</p>

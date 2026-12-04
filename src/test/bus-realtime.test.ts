@@ -1,30 +1,45 @@
 import { describe, expect, it } from "vitest";
-import type { transit_realtime } from "gtfs-realtime-bindings";
 
-import { summarizeBusVehicles } from "../lib/bus-realtime";
+import { summarizeBuses } from "../lib/bus-realtime";
+import type { ToeiBusRealtime } from "../lib/bus-realtime";
 
-describe("summarizeBusVehicles", () => {
-  it("counts vehicles at Toyosu poles", () => {
-    const entities: Array<transit_realtime.IFeedEntity> = [
-      { id: "1", vehicle: { stopId: "1025-11" } },
-      { id: "2", vehicle: { stopId: "1025-11" } },
-      { id: "3", vehicle: { stopId: "1025-05" } },
-      { id: "4", vehicle: { stopId: "9999-01" } },
-      { id: "5" },
+const TOYOSU = "odpt.BusstopPole:Toei.ToyosuStation.1025.";
+
+describe("summarizeBuses", () => {
+  it("counts buses departing from and approaching Toyosu poles", () => {
+    const buses: Array<ToeiBusRealtime> = [
+      { "odpt:fromBusstopPole": `${TOYOSU}11` },
+      { "odpt:toBusstopPole": `${TOYOSU}11` },
+      { "odpt:fromBusstopPole": `${TOYOSU}05` },
+      { "odpt:toBusstopPole": `${TOYOSU}05` },
+      { "odpt:fromBusstopPole": "odpt.BusstopPole:Toei.Other.9999.1" },
+      {},
     ];
 
-    expect(summarizeBusVehicles(entities)).toEqual({
-      total: 3,
-      poles: { "11": 2, "5": 1 },
+    expect(summarizeBuses(buses)).toEqual({
+      total: 4,
+      poles: { "11": 2, "5": 2 },
     });
   });
 
-  it("ignores malformed Toyosu stop IDs in the pole breakdown", () => {
-    const entities: Array<transit_realtime.IFeedEntity> = [
-      { id: "1", vehicle: { stopId: "1025-" } },
-      { id: "2", vehicle: { stopId: "1025-xx" } },
+  it("counts malformed Toyosu poles in the total but not the breakdown", () => {
+    const buses: Array<ToeiBusRealtime> = [
+      { "odpt:fromBusstopPole": TOYOSU },
+      { "odpt:toBusstopPole": `${TOYOSU}xx` },
     ];
 
-    expect(summarizeBusVehicles(entities)).toEqual({ total: 2, poles: {} });
+    expect(summarizeBuses(buses)).toEqual({ total: 2, poles: {} });
+  });
+
+  it("does not double-count one bus that touches multiple Toyosu poles", () => {
+    const buses: Array<ToeiBusRealtime> = [
+      { "odpt:fromBusstopPole": `${TOYOSU}3`, "odpt:toBusstopPole": `${TOYOSU}4` },
+      { "odpt:fromBusstopPole": `${TOYOSU}3`, "odpt:toBusstopPole": `${TOYOSU}3` },
+    ];
+
+    expect(summarizeBuses(buses)).toEqual({
+      total: 2,
+      poles: { "3": 2, "4": 1 },
+    });
   });
 });
